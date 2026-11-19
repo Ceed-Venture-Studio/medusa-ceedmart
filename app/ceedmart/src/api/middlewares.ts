@@ -16,6 +16,7 @@ import {
   storeLocationCatalog,
 } from "../lib/location-catalog/http"
 import { AdminSetLocationCatalog } from "./admin/products/[id]/location-catalog/validators"
+import { rejectRequiredQuantity } from "../lib/required-quantity"
 import {
   keepStoredAddress,
   resolveBranchReceiptAddress,
@@ -211,6 +212,12 @@ export default defineMiddlewares({
       method: ["POST"],
       matcher: "/admin/draft-orders/:id/edit/items",
       middlewares: [draftOrderAvailability],
+    },
+    // One variant uses one unit of its own stock (lib/required-quantity).
+    {
+      method: ["POST"],
+      matcher: "/admin/products*",
+      middlewares: [rejectRequiredQuantity],
     },
     {
       method: ["POST"],
