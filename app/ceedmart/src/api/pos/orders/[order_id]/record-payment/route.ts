@@ -11,6 +11,7 @@ import {
   capturePaymentWorkflow,
   createOrderPaymentCollectionWorkflow,
   createPaymentSessionsWorkflow,
+  markOrderFulfillmentAsDeliveredWorkflow,
 } from "@medusajs/core-flows"
 import type {
   IPaymentModuleService,
@@ -18,6 +19,7 @@ import type {
   PaymentCollectionDTO,
 } from "@medusajs/framework/types"
 import { fulfillOrderNow } from "../../../../../lib/pos/fulfill"
+import { planStockLinesForOrder } from "../../../../../lib/stock-on-sale/runtime"
 
 // POS payment recording with explicit provider id.
 //
@@ -60,20 +62,80 @@ type FulfillOutcome = {
 // the outcome is reported in the response body rather than as a status
 // code. An unfulfilled order is a stock discrepancy someone can fix later;
 // a double charge is a refund and an apology.
+//
+// The customer leaves with the goods, so a till fulfilment is also marked
+// delivered. The till used to do that itself after creating a second
+// fulfilment of its own, which always failed once this route fulfilled
+// first — so till sales stopped at "fulfilled" (797 of 804 in-store orders
+// between 8 Sep and 19 Nov 2026). Doing it here also covers tills still on
+// an old build.
+const markDeliveredBestEffort = async (
+  req: AuthenticatedMedusaRequest<Body>,
+  orderId: string
+) => {
+  const logger = req.scope.resolve<Logger>(ContainerRegistrationKeys.LOGGER)
+  let pending: any[] = []
+  try {
+    const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "order",
+      fields: [
+        "id",
+        "fulfillments.id",
+        "fulfillments.delivered_at",
+        "fulfillments.canceled_at",
+      ],
+      filters: { id: orderId },
+    })
+    pending = ((data as any[])[0]?.fulfillments ?? []).filter(
+      (f: any) => !f.delivered_at && !f.canceled_at
+    )
+  } catch (err: any) {
+    logger.warn(
+      `[pos] order ${orderId} fulfilments not read for delivery: ${err?.message ?? err}`
+    )
+  }
+  for (const f of pending) {
+    try {
+      await markOrderFulfillmentAsDeliveredWorkflow(req.scope).run({
+        input: { orderId, fulfillmentId: f.id },
+      })
+    } catch (err: any) {
+      logger.warn(
+        `[pos] order ${orderId} fulfilment ${f.id} not marked delivered: ${err?.message ?? err}`
+      )
+    }
+  }
+}
+
 const fulfilBestEffort = async (
   req: AuthenticatedMedusaRequest<Body>,
   orderId: string
 ): Promise<FulfillOutcome> => {
   const logger = req.scope.resolve<Logger>(ContainerRegistrationKeys.LOGGER)
   try {
+    const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "order",
+      fields: ["id", "items.id", "items.variant_id", "items.product_id"],
+      filters: { id: orderId },
+    })
+    // A pre-order rung up at the till is flown in later: leave it reserved
+    // rather than push the shelf count below zero (lib/stock-on-sale).
+    const plan = await planStockLinesForOrder(
+      req.scope,
+      (data as any[])[0]?.items ?? []
+    )
     const result = await fulfillOrderNow(req.scope, orderId, {
       createdBy: req.auth_context.actor_id,
+      excludeLineItemIds: plan.skip.map((s) => s.id),
     })
     if (!result.fulfilled) {
       logger.warn(
         `[pos] order ${orderId} paid but not fulfilled: ${result.reason}`
       )
     }
+    await markDeliveredBestEffort(req, orderId)
     return {
       fulfilled: result.fulfilled,
       fulfillment_ids: result.fulfillment_ids,

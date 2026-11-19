@@ -69,8 +69,17 @@ const num = (v: unknown): number => {
 export const fulfillOrderNow = async (
   container: MedusaContainer,
   orderId: string,
-  options: { createdBy?: string } = {}
+  options: {
+    createdBy?: string
+    /**
+     * Lines to leave unfulfilled — pre-orders, custom builds and auction
+     * lots, whose stock is not on the shelf at the moment of sale (see
+     * lib/stock-on-sale).
+     */
+    excludeLineItemIds?: string[]
+  } = {}
 ): Promise<FulfillResult> => {
+  const excluded = new Set(options.excludeLineItemIds ?? [])
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
 
   const { data: orders } = await query.graph({
@@ -97,12 +106,14 @@ export const fulfillOrderNow = async (
       quantity: num(item.detail?.quantity) - num(item.detail?.fulfilled_quantity),
       requires_shipping: item.requires_shipping !== false,
     }))
-    .filter((i: Outstanding) => i.quantity > 0)
+    .filter((i: Outstanding) => i.quantity > 0 && !excluded.has(i.id))
 
   if (!outstanding.length) {
     return {
       fulfilled: false,
-      reason: "everything on this order is already fulfilled",
+      reason: excluded.size
+        ? "nothing outstanding on this order except excluded lines"
+        : "everything on this order is already fulfilled",
       fulfillment_ids: [],
       items: [],
     }
