@@ -382,6 +382,9 @@ export default defineConfig({
     smartai: {
       resolve: "./src/modules/smartai",
     },
+    inventory_manager: {
+      resolve: "./src/modules/inventory-manager",
+    },
     partner: {
       resolve: "./src/modules/partner",
     },

@@ -214,7 +214,22 @@ approval, not enforced by permissions.
 0. Prerequisites: §3 (POS double fulfilment, pause auto-pull), D18 data
    correction + guard, D19 instant-fulfil subscriber + reservation backfill.
 1. Movement log (D4/D6) — starts accumulating history immediately and is
-   useful on its own.
+   useful on its own. **Built 24 Nov 2026** (module `inventory_manager`):
+   - Trigger `ceedmart_inventory_movement` on `inventory_level` writes
+     `inventory_movement` rows (before/after/delta for stocked and reserved,
+     time, transaction id) for inserts, quantity updates, soft deletes,
+     restores and deletes. A logging failure raises a WARNING and never
+     blocks the stock change.
+   - Job `attribute-inventory-movements` (every 5 min, 2-min settle, 2-min
+     match window) labels each movement: fulfilment, fulfilment cancelled,
+     reservation made/released, return received, transfer in/out, location
+     added/removed — otherwise *Manual or unexplained*.
+   - `GET /admin/inventory-movements` and a *Stock movements* panel on the
+     inventory item page.
+   - Limits: a reservation removed with the inventory service's hard delete
+     (no Medusa workflow does this; they soft-delete) leaves nothing to match
+     and shows as unexplained. Fulfilment and return matching are unit-tested
+     but still to be checked against real orders on staging.
 2. Module + migrations: snapshot, snapshot rows, count session, count rows,
    review events, comparison runs, audit.
 3. Count workflow in Admin: snapshot pin, blind entry with scanner, one line
