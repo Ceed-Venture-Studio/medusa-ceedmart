@@ -17,6 +17,7 @@ import {
 } from "../lib/location-catalog/http"
 import { AdminSetLocationCatalog } from "./admin/products/[id]/location-catalog/validators"
 import { rejectRequiredQuantity } from "../lib/required-quantity"
+import { requireSmartaiSecret } from "../lib/smartai/http"
 import {
   keepStoredAddress,
   resolveBranchReceiptAddress,
@@ -162,6 +163,21 @@ export default defineMiddlewares({
     {
       matcher: "/*",
       middlewares: [compressResponses],
+    },
+    // Shopping assistant for the app (lib/assistant): a signed-in customer is
+    // recognised when present; guests prove themselves with a guest token.
+    {
+      matcher: "/store/assistant/chat",
+      middlewares: [authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true })],
+    },
+    {
+      matcher: "/store/assistant/cart",
+      middlewares: [authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true })],
+    },
+    // SmartAI shopping tools — called only by Ceedmart's shopping MCP.
+    {
+      matcher: "/smartai/*",
+      middlewares: [requireSmartaiSecret],
     },
     {
       matcher: "/pos/*",
