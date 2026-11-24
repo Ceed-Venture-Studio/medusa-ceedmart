@@ -231,7 +231,29 @@ approval, not enforced by permissions.
      and shows as unexplained. Fulfilment and return matching are unit-tested
      but still to be checked against real orders on staging.
 2. Module + migrations: snapshot, snapshot rows, count session, count rows,
-   review events, comparison runs, audit.
+   review events, comparison runs, audit. **Built 24 Nov 2026** (data model
+   and rules; screens and API routes come with step 3):
+   - Tables `stock_snapshot`, `stock_snapshot_row`, `stock_count`,
+     `stock_count_row` (Migration20261124120000). Review decisions and
+     status changes go to the shared `audit_event` trail via
+     `lib/state-machine`, not a table of their own. Comparison runs are
+     left to step 4, where their mapping is designed.
+   - Snapshot = every live inventory level at a location, read in one
+     repeatable-read transaction, with product details copied. Its Postgres
+     snapshot is stored, so movements after it are found exactly
+     (`pg_visible_in_snapshot`), with no time window to tune (D10).
+   - Count: draft → submitted → approved | rejected | recount_requested;
+     draft → cancelled. Rejecting, recounting and cancelling need a reason.
+     Whoever started, counted or submitted a count cannot review it (D7).
+     A recount is a new attempt: chosen lines blank, the rest carried over
+     and locked; earlier attempts are kept.
+   - Lines: blank = not counted; 0 is a count; whole numbers only;
+     "not present" needs a reason and counts as 0. Expected stock is
+     withheld while a blind count is in draft (D5). Variances are fixed at
+     submission. Database check constraints back these rules up.
+   - Scan: exact barcode, then exact SKU (case-insensitive); two lines
+     sharing a code is reported as ambiguous, never guessed.
+   - Code: `lib/inventory-manager/{rules,snapshots,counts}.ts`.
 3. Count workflow in Admin: snapshot pin, blind entry with scanner, one line
    per variant (D3), submit / review (grouped by product, with D20's
    undispatched orders) / recount.
