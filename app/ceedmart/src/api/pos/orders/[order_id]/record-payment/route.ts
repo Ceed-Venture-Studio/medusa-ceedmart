@@ -214,6 +214,10 @@ export const POST = async (
   if (existing) {
     paymentCollection = existing as any
   } else {
+    // The workflow returns a LIST of collections (one here). Reading `.id`
+    // off the list gave undefined and the session step failed. The till
+    // never reached this branch — confirming its draft-order edit creates
+    // the collection first — but any draft order built without an edit did.
     const { result: created } = await createOrderPaymentCollectionWorkflow(
       req.scope
     ).run({
@@ -222,7 +226,14 @@ export const POST = async (
         amount: Number(order.total),
       },
     })
-    paymentCollection = created as any
+    const first = Array.isArray(created) ? created[0] : created
+    if (!first?.id) {
+      throw new MedusaError(
+        MedusaError.Types.UNEXPECTED_STATE,
+        `Could not create a payment collection for order ${order.id}`
+      )
+    }
+    paymentCollection = first as any
   }
 
   // If a session already exists for the requested provider and isn't in a
