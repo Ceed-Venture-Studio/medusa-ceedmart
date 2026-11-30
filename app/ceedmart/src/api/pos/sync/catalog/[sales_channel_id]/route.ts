@@ -82,7 +82,7 @@ export const GET = async (
   // Limit to products in the requested sales channel.
   const { data: links } = await query.graph({
     entity: "product_sales_channel",
-    fields: ["product_id"],
+    fields: ["product_id", "created_at"],
     filters: { sales_channel_id },
     pagination: { skip: 0, take: 10_000 },
   })
@@ -240,8 +240,18 @@ export const GET = async (
       await locationCatalogChangedProductIds(req.scope, sinceDate).catch(() => [])
     ).filter((pid) => channelProductIds.includes(pid))
 
+    // Adding a product to this channel creates a link row and leaves the
+    // product untouched, so a till that synced before the link would never
+    // be sent it: products linked to shops in bulk, or by the product.created
+    // subscriber a moment after the product itself (subscribers/
+    // web-location-auto-link.ts).
+    const newlyLinkedProductIds = (links as any[])
+      .filter((l) => l.created_at && new Date(l.created_at) > sinceDate)
+      .map((l) => l.product_id)
+
     const extraProductIds = Array.from(
       new Set([
+        ...newlyLinkedProductIds,
         ...inventoryChangedProductIds,
         ...priceChangedProductIds,
         ...variantDeletedProductIds,
