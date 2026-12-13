@@ -382,6 +382,9 @@ export default defineConfig({
     smartai: {
       resolve: "./src/modules/smartai",
     },
+    whatsapp: {
+      resolve: "./src/modules/whatsapp",
+    },
     partner: {
       resolve: "./src/modules/partner",
     },
