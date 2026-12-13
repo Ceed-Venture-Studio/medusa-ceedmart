@@ -2,9 +2,15 @@ import { linkProductsToSalesChannelWorkflow } from "@medusajs/core-flows"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/medusa"
 import { getWebSalesChannelIds } from "../lib/web-locations"
+import { getShopSalesChannelIds } from "../lib/shops/channels"
 import { revalidateStorefront } from "../lib/storefront-revalidate"
 
-// Every new product goes on sale in every web location.
+// Every new product goes on sale in every web location and every shop.
+//
+// Shops: a till lists only the products linked to its shop's channel. New
+// products were linked to the web channels only, so they appeared on tills
+// using a web channel and never on the Uyo Technology Store till, whose
+// channel held one product (2026-11-30).
 //
 // The storefront lists a product in a city only when it is linked to that
 // city's "Web – <city>" channel. Nothing linked new products, so anything
@@ -27,8 +33,12 @@ export default async function webLocationAutoLink({
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const productId = event.data.id
 
-  const webChannelIds = await getWebSalesChannelIds(container)
-  if (!webChannelIds.length) return
+  const [webChannelIds, shopChannelIds] = await Promise.all([
+    getWebSalesChannelIds(container),
+    getShopSalesChannelIds(container),
+  ])
+  const targetIds = [...new Set([...webChannelIds, ...shopChannelIds])]
+  if (!targetIds.length) return
 
   const { data: links } = await query.graph({
     entity: "product_sales_channel",
@@ -36,7 +46,7 @@ export default async function webLocationAutoLink({
     filters: { product_id: productId },
   })
   const linked = new Set((links as any[]).map((l) => l.sales_channel_id))
-  const missing = webChannelIds.filter((id) => !linked.has(id))
+  const missing = targetIds.filter((id) => !linked.has(id))
   if (!missing.length) return
 
   for (const channelId of missing) {
@@ -45,7 +55,7 @@ export default async function webLocationAutoLink({
     })
   }
   logger.info(
-    `[web-location-auto-link] ${productId} → ${missing.length} web channel(s)`
+    `[web-location-auto-link] ${productId} → ${missing.length} web/shop channel(s)`
   )
 
   // storefront-revalidate also fires on product.created, but may run before
