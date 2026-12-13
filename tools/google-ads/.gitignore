@@ -2,3 +2,4 @@ export/
 .venv/
 google-ads.yaml
 *.secret
+__pycache__/
