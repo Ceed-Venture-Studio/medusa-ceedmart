@@ -385,6 +385,9 @@ export default defineConfig({
     whatsapp: {
       resolve: "./src/modules/whatsapp",
     },
+    inventory_manager: {
+      resolve: "./src/modules/inventory-manager",
+    },
     partner: {
       resolve: "./src/modules/partner",
     },

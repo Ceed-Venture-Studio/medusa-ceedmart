@@ -31,6 +31,14 @@ import { sendNotification } from "../lib/notifications/send"
 //   • Idempotent-ish: if the same order fires twice we skip items where
 //     no shortfall remains, so at worst we no-op.
 
+// PAUSED (Nov 2026): auto-pull moves stocked_quantity between locations the
+// moment an order is placed and records the transfer as completed, while the
+// goods have not physically moved — so a shelf count at either location would
+// disagree with the system (docs/inventory-manager-decisions.md, §3 and D15).
+// Set to false to turn it back on. The handler returns before reading
+// anything, so nothing is recorded while paused.
+const AUTO_PULL_PAUSED = true
+
 const ALERT_EMAIL_ENV = "STOCK_TRANSFER_ALERT_EMAIL"
 
 type Ctx = {
@@ -247,6 +255,8 @@ export default async function autoPullInventoryHandler({
   event,
   container,
 }: SubscriberArgs<any>) {
+  if (AUTO_PULL_PAUSED) return
+
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const orderId = event.data?.id
   if (!orderId) return
