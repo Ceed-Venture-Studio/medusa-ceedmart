@@ -296,10 +296,16 @@ export const hasWord = (text: string, word: string) =>
 export const titleHits = (title: string, words: string[]) =>
   words.reduce((n, w) => n + (hasWord(title, w) ? 1 : 0), 0)
 
-/** Higher is better: words in the title count most, then anywhere. */
+/**
+ * Higher is better: words in the title count most, then anywhere. The whole
+ * query in the title ("mama gold rice") counts most of all — for a phrase
+ * only: for one word it is just another title match, and the bonus put a
+ * "Laptop Power Bank" above the laptops for "laptop".
+ */
 export const relevance = (p: Pick<CatalogProduct, "title" | "description">, words: string[], query: string) => {
   const title = norm(p.title)
-  let score = norm(query) && title.includes(norm(query)) ? 10 : 0
+  const phrase = words.length > 1 && norm(query)
+  let score = phrase && title.includes(phrase) ? 10 : 0
   for (const w of words) {
     if (hasWord(title, w)) score += 3
     else if (hasWord(p.description ?? "", w)) score += 1
