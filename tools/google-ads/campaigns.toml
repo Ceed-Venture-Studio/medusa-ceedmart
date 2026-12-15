@@ -1,0 +1,341 @@
+# CeedMart Google Ads — campaigns as code.
+#
+# The single source of truth for what runs. Edit here, then:
+#   python3 ads.py check     # limits, landing pages, duplicates, negatives
+#   python3 ads.py export    # Google Ads Editor CSVs (manual import)
+#   python3 ads.py push      # via the Google Ads API (needs credentials)
+#
+# Everything is created PAUSED; turning a campaign on is a separate,
+# explicit step. Budgets are naira per day.
+#
+# Budget logic (₦300k–500k/month agreed 2026-12-13): spend follows margin.
+# Ledger margins: whole foods ~12%, tech/solar 20–23%, packaged groceries
+# 2–6%. Packaged groceries are NOT advertised on their own — they ride
+# along in baskets — and Performance Max excludes them.
+#
+# Claims in ad text must be true on the site today:
+#   free delivery over ₦30,000 in Port Harcourt, Uyo and Lagos (footer);
+#   same-day delivery in Port Harcourt, next-day in Uyo and Lagos
+#   (lib/data/delivery-locations); the solar estimate is free (/ng/solar).
+
+[account]
+currency = "NGN"
+time_zone = "Africa/Lagos"
+site = "https://ceedmart.com"
+final_url_suffix = "utm_source=google&utm_medium=cpc&utm_campaign={_campaign}"
+monthly_cap = 500000      # check refuses a plan whose daily budgets exceed this
+
+[shared_negatives]
+# Applied to every campaign (phrase match).
+general = [
+  "job", "jobs", "vacancy", "vacancies", "recruitment", "salary", "hiring",
+  "internship", "free", "pdf", "download", "meaning", "wikipedia", "history",
+  "course", "training", "school fees", "lyrics", "youtube", "video", "scam",
+  "loan", "business plan", "how to start", "near me open now",
+]
+
+# ─────────────────────────────────────────────────────────────────────────
+[[campaign]]
+name = "Search | Bulk Foods | PH + Uyo"
+type = "search"
+daily_budget = 4000
+locations = ["Port Harcourt, Rivers, Nigeria", "Uyo, Akwa Ibom, Nigeria"]
+bidding = "maximize_clicks"     # weeks 1–3, cap below; then maximize_conversions
+max_cpc = 150
+schedule = "06:00-22:00"
+negatives = [
+  "recipe", "how to cook", "how to make", "restaurant", "buka", "fast food",
+  "kfc", "chicken republic", "shawarma", "farming", "seedlings", "fertilizer",
+  "poultry farm", "fish farm", "fingerlings", "feed", "nutrition", "calories",
+]
+headlines = [
+  "Bulk Foodstuff, Port Harcourt",
+  "Prices Drop as You Buy More",
+  "Free Delivery Over ₦30,000",
+  "Same-Day Delivery in PH",
+  "Next-Day Delivery in Uyo",
+  "Order on WhatsApp or Online",
+  "CeedMart Wholesale Supply",
+  "Supply for Shops & Kitchens",
+  "Unit Prices Fall in Bulk",
+  "Stock Up for the Month",
+]
+descriptions = [
+  "Rice, oil, eggs, fish and more in bulk. Unit prices drop as your order grows.",
+  "Free delivery in Port Harcourt and Uyo on orders over ₦30,000. Same-day in PH.",
+  "Shop online or order on WhatsApp. Cartons, bags and crates for homes and businesses.",
+  "Stocking a shop, restaurant or office? Buy in bulk from CeedMart and pay less per unit.",
+]
+
+  [[campaign.ad_group]]
+  name = "Rice, Grains & Staples"
+  final_url = "/ng/categories/grains-staples"
+  headlines = [
+    "Bag of Rice Prices Today",
+    "50kg Rice, Delivered",
+    "Rice, Spaghetti & Indomie",
+    "Garri & Semovita by the Bag",
+    "Mango, Kwik & Big Bull Rice",
+  ]
+  phrase = [
+    "bag of rice price", "buy rice in bulk", "50kg rice price", "rice wholesale",
+    "foreign rice price", "spaghetti carton price", "indomie carton price",
+    "bag of garri price", "semovita bag price", "foodstuff wholesale rice",
+  ]
+  exact = [
+    "bag of rice price in port harcourt", "rice price in port harcourt",
+    "where to buy rice in port harcourt", "bag of rice price in uyo",
+  ]
+
+  [[campaign.ad_group]]
+  name = "Proteins & Frozen"
+  final_url = "/ng/categories/proteins-seafood"
+  headlines = [
+    "Frozen Fish by the Carton",
+    "Horse Mackerel & Chicken",
+    "Crates of Fresh Eggs",
+    "Better Prices on 3+ Crates",
+    "Frozen Chicken Wholesale",
+  ]
+  phrase = [
+    "frozen fish wholesale", "carton of frozen fish price", "horse mackerel carton price",
+    "frozen chicken wholesale", "chicken gizzard price", "crate of eggs price",
+    "eggs wholesale", "cold room port harcourt",
+  ]
+  exact = ["crate of eggs price in port harcourt", "frozen fish price in port harcourt"]
+
+  [[campaign.ad_group]]
+  name = "Oils & Condiments"
+  final_url = "/ng/categories/oils-condiments"
+  headlines = [
+    "Palm Oil in Bulk",
+    "Kings Oil by the Carton",
+    "Oils & Condiments in Bulk",
+    "Seasoning & Spices Wholesale",
+    "Palm Oil & Vegetable Oil",
+  ]
+  phrase = [
+    "palm oil wholesale", "palm oil price", "kings oil carton price",
+    "vegetable oil wholesale", "seasoning cubes wholesale", "tomato paste carton price",
+  ]
+  exact = ["palm oil price in port harcourt"]
+
+  [[campaign.ad_group]]
+  name = "Foodstuff Supplier"
+  final_url = "/ng/store/wholefoods"
+  headlines = [
+    "Foodstuff Delivered in PH",
+    "Your Monthly Foodstuff, Sorted",
+    "Wholesale Foodstuff Supplier",
+    "Food Supply for Restaurants",
+    "Foodstuff Price List Online",
+  ]
+  phrase = [
+    "buy foodstuff online", "foodstuff delivery", "foodstuff market online",
+    "wholesale foodstuff supplier", "bulk food supplier", "food supplier for restaurants",
+    "foodstuff price list", "soup ingredients combo",
+  ]
+  exact = ["foodstuff delivery port harcourt", "foodstuff delivery uyo", "foodstuff supplier in port harcourt"]
+
+# ─────────────────────────────────────────────────────────────────────────
+[[campaign]]
+name = "Search | Solar, CCTV & Tech | PH + Uyo + Lagos"
+type = "search"
+daily_budget = 4000
+locations = ["Port Harcourt, Rivers, Nigeria", "Uyo, Akwa Ibom, Nigeria", "Lagos, Lagos, Nigeria"]
+bidding = "maximize_clicks"
+max_cpc = 250
+schedule = "07:00-22:00"
+negatives = [
+  "repair", "repairs", "spoilt", "fix", "how to install", "installation course",
+  "manual", "app download", "password", "reset", "driver", "software",
+  "used", "fairly used", "second hand", "rent", "hire",
+]
+headlines = [
+  "Solar & CCTV in Port Harcourt",
+  "Free Delivery Over ₦30,000",
+  "Order Online or on WhatsApp",
+  "CeedMart Tech & Power",
+  "Bulk Prices for Installers",
+  "Same-Day Delivery in PH",
+  "Next-Day in Lagos & Uyo",
+  "Get a Free Solar Estimate",
+  "See Prices Online Now",
+  "Shop Solar, CCTV & Laptops",
+]
+descriptions = [
+  "Solar panels, inverters, batteries, CCTV and laptops. Prices drop as your order grows.",
+  "Free delivery in Port Harcourt, Uyo and Lagos on orders over ₦30,000.",
+  "Installers and resellers: buy in bulk and pay less per unit. Order online or on WhatsApp.",
+  "Not sure what you need? Get a free solar estimate sized to your home or business.",
+]
+
+  [[campaign.ad_group]]
+  name = "Solar CCTV Cameras"
+  final_url = "/ng/store/cctv-access-control"
+  headlines = [
+    "Solar CCTV Cameras",
+    "V380 Solar Camera Prices",
+    "4G & WiFi Solar Cameras",
+    "CCTV for Homes & Shops",
+    "No Power? Use Solar Cameras",
+  ]
+  phrase = [
+    "solar cctv camera price", "v380 solar camera", "v380 pro camera price",
+    "4g solar camera price", "solar security camera", "cctv camera price in nigeria",
+    "wireless security camera price", "ptz camera price",
+  ]
+  exact = ["solar camera price in port harcourt", "cctv camera price in port harcourt", "v380 camera price in nigeria"]
+
+  [[campaign.ad_group]]
+  name = "Solar, Inverters & Batteries"
+  final_url = "/ng/store/solar-energy-power"
+  headlines = [
+    "Solar Panels & Inverters",
+    "Inverter Batteries & Panels",
+    "Solar Packages for Homes",
+    "Deye, Growatt & Jinko",
+    "Lithium Batteries & More",
+  ]
+  phrase = [
+    "solar panel price", "solar inverter price", "inverter battery price",
+    "lithium battery for inverter", "hybrid inverter price", "deye inverter price",
+    "growatt inverter price", "jinko solar panel price", "solar package for home",
+    "3kva inverter price", "5kva inverter price", "all in one solar system",
+  ]
+  exact = ["solar panel price in port harcourt", "inverter price in port harcourt", "solar installation port harcourt"]
+
+  [[campaign.ad_group]]
+  name = "Commercial Solar"
+  final_url = "/ng/store/power-solutions"
+  headlines = [
+    "Commercial Solar Systems",
+    "Solar for Offices & Factories",
+    "Deye Hybrid Inverters 25–80kW",
+    "Cut Diesel Costs with Solar",
+    "Business Solar Packages",
+  ]
+  phrase = [
+    "commercial solar system", "solar for business", "solar for factory",
+    "deye 50kw inverter", "three phase hybrid inverter", "industrial solar inverter",
+    "solar for hotel", "solar for school",
+  ]
+  exact = ["commercial solar port harcourt", "commercial solar lagos"]
+
+  [[campaign.ad_group]]
+  name = "Business Laptops"
+  final_url = "/ng/store/computer-accessories"
+  headlines = [
+    "Laptops in Port Harcourt",
+    "Dell & Lenovo ThinkPads",
+    "Core i5 & i7 Laptops",
+    "Business Laptops, Bulk Buy",
+    "Laptops for Offices & Schools",
+  ]
+  phrase = [
+    "dell latitude price", "thinkpad price", "lenovo thinkpad price in nigeria",
+    "core i7 laptop price", "core i5 laptop price", "business laptop price",
+    "laptops for office", "bulk laptops",
+  ]
+  exact = ["laptop price in port harcourt", "laptop shop in port harcourt", "thinkpad price in lagos"]
+
+# ─────────────────────────────────────────────────────────────────────────
+[[campaign]]
+name = "Search | Brand"
+type = "search"
+daily_budget = 500
+locations = ["Nigeria"]
+bidding = "maximize_clicks"
+max_cpc = 60
+schedule = ""
+negatives = []
+headlines = [
+  "CeedMart — Official Site",
+  "Buy in Bulk, Pay Less",
+  "Free Delivery Over ₦30,000",
+  "Foodstuff, Solar & CCTV",
+  "Order Online or on WhatsApp",
+  "Same-Day Delivery in PH",
+]
+descriptions = [
+  "Foodstuff, solar, CCTV and laptops in bulk. Unit prices drop as your order grows.",
+  "Free delivery in Port Harcourt, Uyo and Lagos on orders over ₦30,000.",
+]
+
+  [[campaign.ad_group]]
+  name = "Brand"
+  final_url = "/ng"
+  headlines = []
+  phrase = ["ceed mart", "ceedmart port harcourt", "ceedmart online"]
+  exact = ["ceedmart", "ceedmart.com", "ceed mart"]
+
+# ─────────────────────────────────────────────────────────────────────────
+# Performance Max on the Merchant Center feed. Starts only after the
+# Search campaigns have 2–3 weeks of conversion data (PMax learns from it).
+# Product groups use the feed's custom_label_0 (the range).
+[[campaign]]
+name = "PMax | Feed | Foods + Tech"
+type = "performance_max"
+daily_budget = 3500
+locations = ["Port Harcourt, Rivers, Nigeria", "Uyo, Akwa Ibom, Nigeria", "Lagos, Lagos, Nigeria"]
+bidding = "maximize_conversion_value"
+start_after = "search has 30+ conversions"
+include_ranges = [
+  "Whole Foods", "CCTV & Security", "Solar Energy", "Power Solutions",
+  "Solar Power Packages", "Laptops & Computers", "Gadgets and Accessories",
+]
+exclude_ranges = ["Groceries"]
+headlines = [
+  "Buy in Bulk, Pay Less",
+  "Free Delivery Over ₦30,000",
+  "Foodstuff, Solar & CCTV",
+  "Same-Day Delivery in PH",
+  "Order Online or on WhatsApp",
+]
+long_headlines = [
+  "Foodstuff, solar and CCTV in bulk — unit prices drop as your order grows",
+  "Free delivery in Port Harcourt, Uyo and Lagos on orders over ₦30,000",
+]
+descriptions = [
+  "Rice, oil, eggs, fish, solar and CCTV. Unit prices drop as your order grows.",
+  "Free delivery in Port Harcourt, Uyo and Lagos on orders over ₦30,000.",
+  "Shop online or order on WhatsApp. Same-day delivery in Port Harcourt.",
+]
+
+# ─────────────────────────────────────────────────────────────────────────
+# Assets shared by the Search campaigns.
+[[sitelink]]
+text = "Whole Foods"
+desc1 = "Rice, oil, eggs and fish"
+desc2 = "Bulk prices, fast delivery"
+final_url = "/ng/store/wholefoods"
+
+[[sitelink]]
+text = "Free Solar Estimate"
+desc1 = "Tell us what to power"
+desc2 = "We size the system for you"
+final_url = "/ng/solar"
+
+[[sitelink]]
+text = "CCTV & Cameras"
+desc1 = "Solar, 4G and WiFi cameras"
+desc2 = "For homes, shops and farms"
+final_url = "/ng/store/cctv-access-control"
+
+[[sitelink]]
+text = "Solar & Inverters"
+desc1 = "Panels, inverters, batteries"
+desc2 = "Deye, Growatt, Jinko and more"
+final_url = "/ng/store/solar-energy-power"
+
+[[sitelink]]
+text = "Laptops"
+desc1 = "Dell and Lenovo ThinkPads"
+desc2 = "Core i5 and i7 models"
+final_url = "/ng/store/computer-accessories"
+
+[callouts]
+items = [
+  "Free Delivery Over ₦30k", "Same-Day Delivery in PH", "Bulk Discounts",
+  "Order on WhatsApp", "Next-Day in Uyo & Lagos", "Prices Shown Online",
+]

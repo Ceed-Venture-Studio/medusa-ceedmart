@@ -12,6 +12,7 @@ import {
   unitsSold,
 } from "./catalog"
 import {
+  categoryIdsNamedBy,
   filterAndSort,
   matchCategoryIds,
   norm,
@@ -35,6 +36,9 @@ const numOrNull = (v: unknown) => {
   const n = Number(v)
   return Number.isFinite(n) ? n : null
 }
+
+/** Score for each searched word that names a category the product is in. */
+const CATEGORY_WEIGHT = 4
 
 /** Load in order and keep what can be bought, until `limit` are found. */
 const firstBuyable = async (
@@ -113,9 +117,29 @@ export const searchProducts = async (
   // One text search per meaningful word; prefer products matching every word.
   const words = searchWords(query)
   const terms = words.length ? words : norm(query) ? [norm(query)] : []
+
+  // A product in a category a word names matches that word too. "Browse
+  // laptops" used to find only products with "laptop" in their name or
+  // description — a laptop power bank first, and two of five laptops, since
+  // "Dell Latitude 5410 – Intel Core i5…" never says "laptop".
+  const poolSet = new Set(pool)
+  const byCategory: Set<string>[] = await Promise.all(
+    terms.map(async (w) => {
+      const ids = categoryIdsNamedBy(categories, w)
+      if (!ids.length) return new Set<string>()
+      const inCats = await productIdsInCategories(container, ids)
+      return new Set([...inCats].filter((id) => poolSet.has(id)))
+    })
+  )
+  const categoryMatches = (id: string) => byCategory.reduce((n, set) => n + (set.has(id) ? 1 : 0), 0)
+
   let candidates: string[]
   if (terms.length) {
-    const hits = await Promise.all(terms.map((w) => productIdsMatching(container, pool, w)))
+    const hits = await Promise.all(
+      terms.map(async (w, i) => [
+        ...new Set([...(await productIdsMatching(container, pool, w)), ...byCategory[i]]),
+      ])
+    )
     const count = new Map<string, number>()
     for (const ids of hits) for (const id of ids) count.set(id, (count.get(id) ?? 0) + 1)
     const best = Math.max(0, ...count.values())
@@ -137,8 +161,13 @@ export const searchProducts = async (
   const shaped = catalog
     .map((p, i) => ({ p, i, shaped: toSmartaiProduct(p, storefrontUrl) }))
     .filter((x): x is typeof x & { shaped: SmartaiProduct } => !!x.shaped)
-  const scored = preferTitleMatches(shaped, (x) => x.p.title, words)
-    .map((x) => ({ ...x, score: terms.length ? relevance(x.p, terms, query) : 0 }))
+  // In the category a word names counts for more than the word in a title:
+  // a laptop outranks a "Laptop Power Bank" for "laptops".
+  const scored = preferTitleMatches(shaped, (x) => x.p.title, words, (x) => categoryMatches(x.p.id) > 0)
+    .map((x) => ({
+      ...x,
+      score: terms.length ? relevance(x.p, terms, query) + CATEGORY_WEIGHT * categoryMatches(x.p.id) : 0,
+    }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .map((x) => x.shaped)
 

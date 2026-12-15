@@ -246,12 +246,30 @@ const STOP = new Set(
   (
     "a an the of for and or with in to on at by from some any me my i im we our you your it this that these those " +
     "is are be can could would should will do does have has want wants need needs needed looking look find show give get buy " +
+    "browse see view explore " +
     "please pls kindly like love good best great nice cheap cheaper cheapest affordable quality new original " +
     "under below less than over above around about between within max min maximum minimum budget price prices cost costs " +
     "naira ngn party event home house family people person day days week weeks something thing things item items product products " +
     "available stock one two three more most other another also just only very really much many lot lots"
   ).split(" ")
 )
+
+/**
+ * A word cut back to what its singular and plural share, so either finds
+ * both: "laptops" → "laptop", "batteries" → "batter" (battery, batteries),
+ * "boxes" → "box", "tomatoes" → "tomato". Matching is by word start
+ * (hasWord), so the cut form only has to be a prefix of each. Words with a
+ * digit ("2.5kva") and short words ("lens", "oats") are left alone: cutting
+ * them would match unrelated words ("len" in "Lenovo").
+ */
+export const stem = (word: string): string => {
+  if (/[0-9]/.test(word)) return word
+  const cut = (n: number) => (word.length - n >= 4 ? word.slice(0, -n) : word)
+  if (/ies$/.test(word)) return cut(3)
+  if (/(ch|sh|x|z|ss|o)es$/.test(word)) return cut(2)
+  if (/[^su]s$/.test(word)) return cut(1)
+  return word
+}
 
 /** Words worth searching for, at most five: no filler, no bare numbers. */
 export const searchWords = (query: string): string[] =>
@@ -261,6 +279,7 @@ export const searchWords = (query: string): string[] =>
         .split(/[^a-z0-9.%]+/)
         .map((w) => w.replace(/^\.+|\.+$/g, ""))
         .filter((w) => w.length >= 2 && !STOP.has(w) && !/^[0-9.,%]+$/.test(w))
+        .map(stem)
     ),
   ].slice(0, 5)
 
@@ -292,10 +311,19 @@ export const relevance = (p: Pick<CatalogProduct, "title" | "description">, word
  * When some products have a searched word in their title, only those: a
  * word in a description alone ("goes well with rice" on a tomato basket)
  * is not what the shopper asked for. Otherwise everything, as before.
+ *
+ * `alsoKeep` keeps products that match another way — a product in the
+ * category the word names ("Dell Latitude 5410" in Laptop, for "laptops")
+ * is as much what was asked for as one with the word in its title.
  */
-export const preferTitleMatches = <T>(items: T[], titleOf: (x: T) => string, words: string[]) => {
+export const preferTitleMatches = <T>(
+  items: T[],
+  titleOf: (x: T) => string,
+  words: string[],
+  alsoKeep: (x: T) => boolean = () => false
+) => {
   if (!words.length) return items
-  const inTitle = items.filter((x) => titleHits(titleOf(x), words) > 0)
+  const inTitle = items.filter((x) => titleHits(titleOf(x), words) > 0 || alsoKeep(x))
   return inTitle.length ? inTitle : items
 }
 
@@ -350,6 +378,10 @@ export const matchCategoryIds = (categories: CategoryRow[], text: string | null 
     const words = t.split(" ").filter((w) => w.length >= 4).map((w) => w.replace(/s$/, ""))
     roots = categories.filter((c) => words.some((w) => name(c).includes(w)))
   }
+  return withDescendants(categories, roots)
+}
+
+const withDescendants = (categories: CategoryRow[], roots: CategoryRow[]): string[] => {
   const ids = new Set<string>()
   for (const r of roots) {
     for (const c of categories) {
@@ -358,6 +390,27 @@ export const matchCategoryIds = (categories: CategoryRow[], text: string | null 
     }
   }
   return [...ids]
+}
+
+/**
+ * Category ids (with descendants) whose name has a word starting with the
+ * search word, or that the search word starts with — both stemmed: "laptop"
+ * → Laptop, "panel" → Solar Panels, "candy" → Chocolates and Candies,
+ * "power" → Power Solutions and Powerbanks. Stricter than matchCategoryIds,
+ * which reads a category the shopper named: this reads every word of a
+ * free-text search, so a fragment must not match ("pan" is too short).
+ */
+export const categoryIdsNamedBy = (categories: CategoryRow[], word: string): string[] => {
+  const w = stem(norm(word))
+  if (w.length < 4 || /[0-9]/.test(w)) return []
+  const roots = categories.filter((c) =>
+    norm(c.name)
+      .split(/[^a-z0-9]+/)
+      .filter((x) => x.length >= 4)
+      .map(stem)
+      .some((x) => x.startsWith(w) || w.startsWith(x))
+  )
+  return withDescendants(categories, roots)
 }
 
 // ── Cart shape ──────────────────────────────────────────────────────────
