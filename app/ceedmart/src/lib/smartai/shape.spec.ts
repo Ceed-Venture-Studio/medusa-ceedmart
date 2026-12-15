@@ -165,6 +165,14 @@ describe("search helpers", () => {
     expect(t).toBeGreaterThan(d)
   })
 
+  it("gives the whole-query bonus to phrases, not single words", () => {
+    const phrase = relevance({ title: "Mama Gold Rice 50kg", description: "" }, ["mama", "gold", "rice"], "mama gold rice")
+    expect(phrase).toBe(19)
+    // One word: a title match like any other, so a product in the Laptop
+    // category (+4 in search) outranks a "Laptop Power Bank" (+3).
+    expect(relevance({ title: "Riversong 65W Laptop Power Bank", description: "" }, ["laptop"], "laptop")).toBe(3)
+  })
+
   it("filters on the shopper's price and sorts", () => {
     const ps = [
       { product_id: "a", price: 500 },
