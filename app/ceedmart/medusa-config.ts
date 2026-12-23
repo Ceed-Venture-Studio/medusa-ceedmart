@@ -340,6 +340,9 @@ export default defineConfig({
     job_claim: {
       resolve: "./src/modules/job-claim",
     },
+    pos_sale: {
+      resolve: "./src/modules/pos-sale",
+    },
     notification_log: {
       resolve: "./src/modules/notification-log",
     },
