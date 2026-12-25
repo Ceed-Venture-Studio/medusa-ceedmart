@@ -173,6 +173,13 @@ export default defineMiddlewares({
       matcher: "/store/assistant/cart",
       middlewares: [authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true })],
     },
+    // WhatsApp Cloud API webhook (lib/whatsapp): Meta signs the exact request
+    // bytes, so the raw body is kept for the signature check.
+    {
+      matcher: "/webhooks/whatsapp",
+      method: ["POST"],
+      bodyParser: { preserveRawBody: true },
+    },
     // SmartAI shopping tools — called only by Ceedmart's shopping MCP.
     {
       matcher: "/smartai/*",
