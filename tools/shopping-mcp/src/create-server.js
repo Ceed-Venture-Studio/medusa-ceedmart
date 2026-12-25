@@ -30,7 +30,7 @@ export const TOOLS = {
   },
   search_products: {
     description:
-      "Search Ceedmart's catalogue. Returns in-stock products priced in naira for the shopper's location (prices are whole naira: 55000 = ₦55,000). An empty list means nothing matched.",
+      "Search Ceedmart's catalogue. Returns in-stock products priced in naira for the shopper's location (prices are whole naira: 55000 = ₦55,000). `price` is the lowest; when a product lists several available_sizes (e.g. '1 Bottle — ₦500', '1 Pack(12 Bottles) — ₦5,600'), each carries its own price. An empty list means nothing matched.",
     inputSchema: {
       query: z.string().describe("Keywords describing the product."),
       category: z.string().optional().describe("Product category filter if applicable."),
@@ -43,7 +43,7 @@ export const TOOLS = {
   },
   manage_cart: {
     description:
-      "View or change the shopper's Ceedmart cart. ADD needs product_id, and size when the product lists several available_sizes. Problems the shopper should hear about (out of stock, size not offered, …) come back as `error` beside the unchanged cart.",
+      "View or change the shopper's Ceedmart cart. ADD needs product_id, and size when the product lists several available_sizes. Never choose a size for the shopper: if they have not said which one, ask first, listing every available size with its price, and ADD only after they answer. Pass the size as listed (with or without the price). Problems the shopper should hear about (out of stock, size not offered, …) come back as `error` beside the unchanged cart.",
     inputSchema: {
       action: z.enum(["ADD", "REMOVE", "UPDATE_QUANTITY", "VIEW", "CLEAR"]),
       product_id: z.string().optional().describe("Required for ADD, REMOVE, and UPDATE_QUANTITY."),

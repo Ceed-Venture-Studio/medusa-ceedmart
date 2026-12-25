@@ -116,6 +116,23 @@ export const sizeLabel = (variant: Pick<CatalogVariant, "option_values">): strin
     .filter((v) => v && !DEFAULT_OPTION.test(v))
     .join(" / ")
 
+/** "₦5,600": how a price reads in a size choice. */
+export const naira = (n: number) => `₦${Math.round(n).toLocaleString("en-NG")}`
+
+/**
+ * A size as the shopper should be offered it: label and price, e.g.
+ * "1 Pack(12 Bottles) — ₦5,600". available_sizes carries these, because
+ * a bare list of labels gave the model nothing to put to the shopper, and
+ * it picked one itself (Coke 50cl, 25 Dec 2026: "1 Bottle" added unasked).
+ */
+export const sizeChoice = (v: Pick<CatalogVariant, "option_values" | "price">): string => {
+  const label = sizeLabel(v)
+  return v.price != null && label ? `${label} — ${naira(v.price)}` : label
+}
+
+/** A size as the model sends it back: "1 Bottle — ₦500" or "1 Bottle". */
+export const stripPrice = (size: string) => size.replace(/\s*[—–-]+\s*₦\s*[\d,.]+\s*$/, "").trim()
+
 /** A product with one variant has nothing to choose. */
 export const hasSizes = (product: Pick<CatalogProduct, "variants">) => product.variants.length > 1
 
@@ -129,8 +146,9 @@ export const matchVariant = (
   size: string | null | undefined
 ): VariantMatch => {
   if (!hasSizes(product)) return { variant: product.variants[0] }
-  const offered = product.variants.map((v) => sizeLabel(v)).filter(Boolean)
+  const offered = product.variants.map((v) => sizeChoice(v)).filter(Boolean)
   const list = offered.join(", ")
+  size = size ? stripPrice(size) : size
   if (!size || !size.trim()) {
     return {
       error: {
@@ -225,7 +243,7 @@ export const toSmartaiProduct = (
     name: p.title,
     price,
     currency: "NGN",
-    available_sizes: hasSizes(p) ? buyable.map((v) => sizeLabel(v)).filter(Boolean) : [],
+    available_sizes: hasSizes(p) ? buyable.map((v) => sizeChoice(v)).filter(Boolean) : [],
     in_stock: true,
   }
   if (p.category) out.category = p.category
@@ -491,7 +509,7 @@ export const linesFor = (
     return { error: { code: "not_in_cart", message: "That item is not in the cart." } }
   }
   if (size && size.trim()) {
-    const want = norm(size).replace(/\s*([()/])\s*/g, "$1")
+    const want = norm(stripPrice(size)).replace(/\s*([()/])\s*/g, "$1")
     const hit = mine.filter(
       (l) => norm(sizeLabel({ option_values: l.option_values })).replace(/\s*([()/])\s*/g, "$1") === want
     )

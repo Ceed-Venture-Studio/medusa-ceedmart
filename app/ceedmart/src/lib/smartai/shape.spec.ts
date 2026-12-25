@@ -59,7 +59,7 @@ describe("sizes", () => {
     expect(matchVariant(p, "1 Carton(20 Pieces)")).toEqual({ variant: p.variants[1] })
     expect(matchVariant(p, "1 carton ( 20 pieces )")).toEqual({ variant: p.variants[1] })
     expect((matchVariant(p, "carton") as any).error.code).toBe("bad_size")
-    expect((matchVariant(p, undefined) as any).error.message).toContain("1 Piece, 1 Carton(20 Pieces)")
+    expect((matchVariant(p, undefined) as any).error.message).toContain("1 Piece — ₦700, 1 Carton(20 Pieces) — ₦700")
   })
 
   it("ignores size for a single-variant product", () => {
@@ -109,7 +109,7 @@ describe("toSmartaiProduct", () => {
       currency: "NGN",
       category: "Cans & Paste",
       image_url: "https://img/1.jpg",
-      available_sizes: ["1 Can", "6 Cans"],
+      available_sizes: ["1 Can — ₦700", "6 Cans — ₦4,000"],
       in_stock: true,
       product_url: "https://ceedmart.com/ng/products/clappa-tomato-paste",
       description: "Rich tomato paste & more",
@@ -306,5 +306,44 @@ describe("num", () => {
     expect(num(new BigNumber(158000))).toBe(158000)
     expect(num({ value: "5" })).toBe(5)
     expect(num(null)).toBe(0)
+  })
+})
+
+describe("sizes with prices (shopper must choose)", () => {
+  const coke = () =>
+    product([
+      variant({ id: "v1", option_values: ["1 Bottle"], price: 500 }),
+      variant({ id: "v6", option_values: ["1/2 Pack(6 Bottles)"], price: 2900 }),
+      variant({ id: "v12", option_values: ["1 Pack(12 Bottles)"], price: 5600 }),
+    ])
+
+  it("lists every size with its price, so they can be put to the shopper", () => {
+    expect(toSmartaiProduct(coke(), null)?.available_sizes).toEqual([
+      "1 Bottle — ₦500",
+      "1/2 Pack(6 Bottles) — ₦2,900",
+      "1 Pack(12 Bottles) — ₦5,600",
+    ])
+  })
+
+  it("accepts a size back with or without its price", () => {
+    expect((matchVariant(coke(), "1 Pack(12 Bottles) — ₦5,600") as any).variant.id).toBe("v12")
+    expect((matchVariant(coke(), "1 Pack(12 Bottles)") as any).variant.id).toBe("v12")
+    expect((matchVariant(coke(), "1 bottle - ₦500") as any).variant.id).toBe("v1")
+  })
+
+  it("asks with prices when no size is given", () => {
+    const r = matchVariant(coke(), "") as any
+    expect(r.error.code).toBe("bad_size")
+    expect(r.error.message).toContain("1 Pack(12 Bottles) — ₦5,600")
+  })
+
+  it("finds a cart line by a priced size too", () => {
+    const lines = [
+      { product_id: "p", option_values: ["1 Bottle"] },
+      { product_id: "p", option_values: ["1 Pack(12 Bottles)"] },
+    ] as any
+    const r = linesFor(lines, "p", "1 Pack(12 Bottles) — ₦5,600") as any
+    expect(r.lines).toHaveLength(1)
+    expect(r.lines[0].option_values).toEqual(["1 Pack(12 Bottles)"])
   })
 })
