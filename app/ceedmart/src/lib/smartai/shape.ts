@@ -289,15 +289,42 @@ export const stem = (word: string): string => {
   return word
 }
 
+/**
+ * What shoppers call a product → the word its title uses. Customers type
+ * "coke"; the catalogue says "Coca-Cola". Keys are stemmed (as searchWords
+ * produces them); values must appear in real product titles. Built from
+ * production searches that found nothing (search_log, Dec 2026) — extend
+ * it from there, not from guesses.
+ */
+export const NICKNAMES: Record<string, string> = {
+  coke: "coca",
+  dangota: "dangote",
+  gari: "garri",
+  noodle: "indomie",
+}
+
+/** Other spellings a title may use for the same word; matched as well. */
+export const ALTERNATIVES: Record<string, string[]> = {
+  garri: ["gari"],
+  indomie: ["noodle"],
+}
+
+/** Two-word names written as one in the catalogue ("cat fish" → "catfish"). */
+const PHRASES: Array<[RegExp, string]> = [[/\bcat fish\b/g, "catfish"]]
+
+/** Every spelling to match for a search word: itself, then its alternatives. */
+export const spellingsOf = (word: string): string[] => [word, ...(ALTERNATIVES[word] ?? [])]
+
 /** Words worth searching for, at most five: no filler, no bare numbers. */
 export const searchWords = (query: string): string[] =>
   [
     ...new Set(
-      norm(query)
+      PHRASES.reduce((q, [re, to]) => q.replace(re, to), norm(query))
         .split(/[^a-z0-9.%]+/)
         .map((w) => w.replace(/^\.+|\.+$/g, ""))
         .filter((w) => w.length >= 2 && !STOP.has(w) && !/^[0-9.,%]+$/.test(w))
         .map(stem)
+        .map((w) => NICKNAMES[w] ?? w)
     ),
   ].slice(0, 5)
 

@@ -19,6 +19,7 @@ import {
   preferTitleMatches,
   relevance,
   searchWords,
+  spellingsOf,
   SmartaiProduct,
   toSmartaiProduct,
 } from "./shape"
@@ -135,10 +136,14 @@ export const searchProducts = async (
 
   let candidates: string[]
   if (terms.length) {
+    // A word matches by any of its spellings ("garri" also finds "Gari").
     const hits = await Promise.all(
-      terms.map(async (w, i) => [
-        ...new Set([...(await productIdsMatching(container, pool, w)), ...byCategory[i]]),
-      ])
+      terms.map(async (w, i) => {
+        const bySpelling = await Promise.all(
+          spellingsOf(w).map((s) => productIdsMatching(container, pool, s))
+        )
+        return [...new Set([...bySpelling.flat(), ...byCategory[i]])]
+      })
     )
     const count = new Map<string, number>()
     for (const ids of hits) for (const id of ids) count.set(id, (count.get(id) ?? 0) + 1)

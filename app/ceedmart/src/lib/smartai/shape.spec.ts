@@ -4,6 +4,7 @@ import {
   CartLine,
   filterAndSort,
   linesFor,
+  spellingsOf,
   categoryIdsNamedBy,
   matchCategoryIds,
   stem,
@@ -345,5 +346,24 @@ describe("sizes with prices (shopper must choose)", () => {
     const r = linesFor(lines, "p", "1 Pack(12 Bottles) — ₦5,600") as any
     expect(r.lines).toHaveLength(1)
     expect(r.lines[0].option_values).toEqual(["1 Pack(12 Bottles)"])
+  })
+})
+
+describe("nicknames customers type", () => {
+  it("searches the word the catalogue uses", () => {
+    expect(searchWords("coke")).toEqual(["coca"])
+    expect(searchWords("I want 2 cokes")).toEqual(["coca"])
+    expect(searchWords("dangota sugar")).toEqual(["dangote", "sugar"])
+    expect(searchWords("noodles")).toEqual(["indomie"])
+    expect(searchWords("fresh cat fish")).toEqual(["fresh", "catfish"])
+  })
+  it("matches every spelling a title may use", () => {
+    expect(searchWords("gari")).toEqual(["garri"])
+    expect(spellingsOf("garri")).toEqual(["garri", "gari"])
+    expect(spellingsOf("rice")).toEqual(["rice"])
+  })
+  it("leaves words that are already right alone", () => {
+    expect(searchWords("coca-cola")).toEqual(["coca", "cola"])
+    expect(searchWords("pepsi")).toEqual(["pepsi"])
   })
 })
