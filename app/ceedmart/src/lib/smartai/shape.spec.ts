@@ -4,7 +4,9 @@ import {
   CartLine,
   filterAndSort,
   linesFor,
+  categoryIdsNamedBy,
   matchCategoryIds,
+  stem,
   matchVariant,
   plainText,
   purchasable,
@@ -163,6 +165,14 @@ describe("search helpers", () => {
     expect(t).toBeGreaterThan(d)
   })
 
+  it("gives the whole-query bonus to phrases, not single words", () => {
+    const phrase = relevance({ title: "Mama Gold Rice 50kg", description: "" }, ["mama", "gold", "rice"], "mama gold rice")
+    expect(phrase).toBe(19)
+    // One word: a title match like any other, so a product in the Laptop
+    // category (+4 in search) outranks a "Laptop Power Bank" (+3).
+    expect(relevance({ title: "Riversong 65W Laptop Power Bank", description: "" }, ["laptop"], "laptop")).toBe(3)
+  })
+
   it("filters on the shopper's price and sorts", () => {
     const ps = [
       { product_id: "a", price: 500 },
@@ -175,6 +185,63 @@ describe("search helpers", () => {
       filterAndSort(ps, { sort_by: "popular", popularity: new Map([["c", 9], ["a", 2]]) }).map((p) => p.product_id)
     ).toEqual(["c", "a", "b"])
     expect(filterAndSort(ps, { sort_by: "popular" }).map((p) => p.product_id)).toEqual(["a", "b", "c"])
+  })
+})
+
+describe("plurals and categories in a search", () => {
+  it("cuts a word back to what its singular and plural share", () => {
+    expect(stem("laptops")).toBe("laptop")
+    expect(stem("laptop")).toBe("laptop")
+    expect(stem("batteries")).toBe("batter")
+    expect(stem("tomatoes")).toBe("tomato")
+    expect(stem("watches")).toBe("watch")
+    expect(stem("glasses")).toBe("glass")
+    expect(stem("cables")).toBe("cable")
+    // Left alone: too short to cut safely, or not a plural.
+    expect(stem("lens")).toBe("lens")
+    expect(stem("oats")).toBe("oats")
+    expect(stem("glass")).toBe("glass")
+    expect(stem("2.5kva")).toBe("2.5kva")
+  })
+
+  it("searches singular and plural alike, without browsing words", () => {
+    expect(searchWords("browse laptops")).toEqual(["laptop"])
+    expect(searchWords("laptop")).toEqual(["laptop"])
+    expect(searchWords("solar batteries")).toEqual(["solar", "batter"])
+    expect(hasWord("Aurora Lithium Battery 5kWh", stem("batteries"))).toBe(true)
+  })
+
+  const cats = [
+    { id: "gadgets", name: "Gadgets and Accessories", mpath: "gadgets." },
+    { id: "laptop", name: "Laptop", mpath: "gadgets.laptop." },
+    { id: "ultrabook", name: "Ultrabook", mpath: "gadgets.laptop.ultrabook." },
+    { id: "powerbanks", name: "Powerbanks", mpath: "gadgets.powerbanks." },
+    { id: "solar", name: "Solar Energy", mpath: "solar." },
+    { id: "panels", name: "Solar Panels", mpath: "solar.panels." },
+    { id: "candy", name: "Chocalates and Candies", mpath: "candy." },
+  ]
+
+  it("finds the categories a search word names, with their subcategories", () => {
+    expect(categoryIdsNamedBy(cats, "laptop").sort()).toEqual(["laptop", "ultrabook"])
+    expect(categoryIdsNamedBy(cats, stem("laptops")).sort()).toEqual(["laptop", "ultrabook"])
+    expect(categoryIdsNamedBy(cats, "panels")).toEqual(["panels"])
+    expect(categoryIdsNamedBy(cats, "candy")).toEqual(["candy"])
+    expect(categoryIdsNamedBy(cats, "power")).toEqual(["powerbanks"])
+    // Too short, or no category: nothing, so the text search decides alone.
+    expect(categoryIdsNamedBy(cats, "pan")).toEqual([])
+    expect(categoryIdsNamedBy(cats, "rice")).toEqual([])
+  })
+
+  it("keeps a product from the named category even without the word in its title", () => {
+    const items = [
+      { id: "pb", title: "Riversong 65W High-Speed Laptop Power Bank" },
+      { id: "dell", title: "Dell Latitude 5410 – Intel Core i5 10th Gen" },
+      { id: "router", title: "Tenda 4G LTE Router" },
+    ]
+    const inLaptop = new Set(["dell"])
+    expect(
+      preferTitleMatches(items, (x) => x.title, ["laptop"], (x) => inLaptop.has(x.id)).map((x) => x.id)
+    ).toEqual(["pb", "dell"])
   })
 })
 
