@@ -8,6 +8,7 @@ import {
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { SMARTAI_MODULE } from "../../modules/smartai"
 import { channelProductIds, getShopLocation, loadCatalog, ShopLocation, smartaiConfig } from "./catalog"
+import { cartPrefill, PrefillCustomer } from "./prefill"
 import {
   CartLine,
   CatalogProduct,
@@ -110,9 +111,29 @@ const currentCart = async (container: MedusaContainer, loc: ShopLocation, shoppe
   return row ? loadLiveCart(container, loc, row.cart_id) : null
 }
 
+/** The customer a cus_… shopper id names, for pre-filling their cart. */
+const prefillCustomer = async (container: MedusaContainer, shopperId: string): Promise<PrefillCustomer | null> => {
+  if (!shopperId.startsWith("cus_")) return null
+  try {
+    const query = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "customer",
+      fields: ["id", "first_name", "last_name", "phone"],
+      filters: { id: shopperId },
+    })
+    return ((data as any[])[0] as PrefillCustomer) ?? null
+  } catch {
+    return null // a blank checkout is fine; a failed cart is not
+  }
+}
+
 const createGuestCart = async (container: MedusaContainer, loc: ShopLocation, shopperId: string) => {
+  // Checkout opens with what we know: the customer's account, name and phone,
+  // or a WhatsApp guest's number (lib/smartai/prefill).
+  const prefill = cartPrefill(shopperId, await prefillCustomer(container, shopperId))
   const { result } = await createCartWorkflow(container).run({
     input: {
+      ...prefill,
       region_id: loc.regionId,
       sales_channel_id: loc.defaultChannelId,
       currency_code: "ngn",
