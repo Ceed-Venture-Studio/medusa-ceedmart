@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { fulfillOrderNow } from "../lib/pos/fulfill"
+import { planStockLinesForOrder } from "../lib/stock-on-sale/runtime"
 
 // Close out orders that were paid and handed over but never fulfilled.
 //
@@ -9,13 +10,18 @@ import { fulfillOrderNow } from "../lib/pos/fulfill"
 // This walks the open reservations and fulfils the orders behind them,
 // which deletes the reservation and finally decrements the real count.
 //
+// It is also the one-off that brings existing orders in line with D19
+// (docs/inventory-manager-decisions.md): stock leaves when an item is SOLD,
+// not when it is dispatched, and subscribers/fulfil-on-sale.ts does that for
+// every new order. So an online order still waiting to be picked is now
+// meant to be fulfilled too.
+//
 // ── Read this before running it anywhere but local ──────────────────────
-// Fulfilling asserts the goods have LEFT. That is true of a till sale, and
-// false of an online order still sitting in the warehouse waiting to be
-// picked — for those the open reservation is correct and this would wrongly
-// decrement stock. So it defaults to a dry run and prints what it found;
-// pass --apply once you have read the list and agree every order on it has
-// actually been handed over.
+// Fulfilling decrements stocked_quantity. It defaults to a dry run and
+// prints what it found; pass apply once you have read the list.
+//
+// Pre-order, custom-build and auction lines are never fulfilled — their
+// goods are not on a shelf (lib/stock-on-sale). Their reservations stay.
 //
 //   npx medusa exec ./src/scripts/backfill-fulfillments.ts
 //   npx medusa exec ./src/scripts/backfill-fulfillments.ts apply
@@ -67,6 +73,8 @@ export default async function backfillFulfillments({ container, args }: any) {
       "sales_channel.name",
       "items.id",
       "items.title",
+      "items.variant_id",
+      "items.product_id",
       "items.detail.quantity",
       "items.detail.fulfilled_quantity",
       "fulfillments.id",
@@ -75,7 +83,7 @@ export default async function backfillFulfillments({ container, args }: any) {
   })
 
   const wanted = new Set(lineItemIds)
-  const candidates = (orders as any[]).filter((o) => {
+  let candidates = (orders as any[]).filter((o) => {
     if (channel && o.sales_channel_id !== channel) return false
     if (o.fulfillments?.length) {
       // Partially fulfilled orders still count if something is outstanding.
@@ -90,6 +98,17 @@ export default async function backfillFulfillments({ container, args }: any) {
     }
     return (o.items ?? []).some((i: any) => wanted.has(i.id))
   })
+
+  // Leave pre-order, custom-build and auction lines reserved.
+  const excludedByOrder = new Map<string, string[]>()
+  for (const o of candidates) {
+    const plan = await planStockLinesForOrder(container, o.items ?? [])
+    excludedByOrder.set(o.id, plan.skip.map((s) => s.id))
+    for (const id of plan.skip.map((s) => s.id)) wanted.delete(id)
+  }
+  candidates = candidates.filter((o) =>
+    (o.items ?? []).some((i: any) => wanted.has(i.id))
+  )
 
   if (!candidates.length) {
     logger.info("[backfill] no orders behind those reservations matched")
@@ -115,8 +134,8 @@ export default async function backfillFulfillments({ container, args }: any) {
 
   if (!apply) {
     logger.info(
-      "[backfill] DRY RUN — nothing changed. Re-run with -- --apply once you " +
-        "have confirmed every order above was actually handed over."
+      "[backfill] DRY RUN — nothing changed. Re-run with apply once you " +
+        "have read the list above."
     )
     return
   }
@@ -124,7 +143,9 @@ export default async function backfillFulfillments({ container, args }: any) {
   let done = 0
   for (const o of candidates) {
     try {
-      const result = await fulfillOrderNow(container, o.id)
+      const result = await fulfillOrderNow(container, o.id, {
+        excludeLineItemIds: excludedByOrder.get(o.id) ?? [],
+      })
       if (result.fulfilled) {
         done++
         logger.info(
